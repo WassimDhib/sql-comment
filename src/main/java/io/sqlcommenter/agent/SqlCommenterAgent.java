@@ -168,6 +168,9 @@ public class SqlCommenterAgent {
         String[] classesToInject = {
             "io/sqlcommenter/agent/transformer/SqlCommenterRuntime.class",
             "io/sqlcommenter/agent/transformer/SqlCommenterRuntime$Instrumenter.class",
+            "io/sqlcommenter/agent/transformer/EjbCallRuntime.class",
+            "io/sqlcommenter/agent/transformer/EjbCallRuntime$Recorder.class",
+            "io/sqlcommenter/agent/transformer/EjbCallRuntime$Call.class",
             "io/sqlcommenter/agent/jboss/JBossModulesIntegration.class"
         };
 

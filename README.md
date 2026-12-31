@@ -82,6 +82,37 @@ rule.service.extract=subpackage          # subpackage | classname | class_method
 verbose=false
 ```
 
+## External EJB Call Timing
+
+Logs the duration of every outbound EJB call made through `jboss-ejb-client`
+(4.0.x / 5.0.x), from JBoss/WildFly or from a standalone client such as Tomcat or Spring Boot.
+Disabled by default.
+
+```properties
+ejb.timing=true
+# Default: ${jboss.server.log.dir}, else ${catalina.base}/logs, else the working directory
+ejb.log.file=/var/log/myapp/ejb-calls.log
+# Only log calls at least this long (default 0 = all)
+ejb.log.min_duration_ms=0
+# Also log calls that stay in the same JVM (default false)
+ejb.log.include_local=false
+# Rotation: ejb-calls.log, ejb-calls.log.1, ...
+ejb.log.max_size_mb=50
+ejb.log.max_files=5
+```
+
+One line per call:
+
+```
+2026-12-30T13:28:25.347+01:00 duration_ms=306.804 status=OK mode=sync ejb="app/module/OrderBean" view="com.example.OrderRemote" method="find(int)" destination="remote+http://host:8080" thread="http-nio-8080-exec-7"
+```
+
+- `duration_ms` is the time seen by the caller: network, serialization and remote execution.
+- `mode=async`: the method returns a `Future`; the duration covers sending the call, not its completion.
+- Parameter values are never logged. On error, the exception class and message are.
+- Writing is asynchronous; if the disk cannot keep up, lines are dropped and counted in the file.
+- To time EJB calls **without** adding SQL comments, set `jdbc_prefixes=none`.
+
 ## Built-in Rules
 
 | Rule | Tag | Description |
