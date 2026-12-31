@@ -3,6 +3,9 @@ package io.sqlcommenter.agent;
 import io.sqlcommenter.agent.jboss.JBossModulesIntegration;
 import io.sqlcommenter.agent.core.AgentConfig;
 import io.sqlcommenter.agent.core.RuleEngine;
+import io.sqlcommenter.agent.ejb.EjbCallLogger;
+import io.sqlcommenter.agent.transformer.EjbCallRuntime;
+import io.sqlcommenter.agent.transformer.EjbClientTransformer;
 import io.sqlcommenter.agent.transformer.JdbcClassTransformer;
 import io.sqlcommenter.agent.transformer.SqlCommenterRuntime;
 
@@ -91,8 +94,46 @@ public final class AgentDelegate implements SqlCommenterRuntime.Instrumenter {
             retransformLoadedClasses(instrumentation, transformer, config);
         }
 
+        // Optionnel : temps d'exécution des appels d'EJB externes. Isolé pour qu'un échec
+        // ici ne remette pas en cause l'instrumentation SQL déjà active.
+        if (config.getBoolean(EjbCallLogger.KEY_ENABLED, false)) {
+            try {
+                enableEjbTiming(config, instrumentation, dynamic);
+            } catch (Throwable t) {
+                LOG.warning("[AgentDelegate] Mesure des appels EJB non activée : " + t);
+            }
+        }
+
         List<String> ruleIds = ruleEngine.getRuleIds();
         LOG.info("[AgentDelegate] Prêt. Règles actives : " + ruleIds);
+    }
+
+    // -------------------------------------------------------------------------
+    // Mesure des appels d'EJB externes
+    // -------------------------------------------------------------------------
+
+    private static void enableEjbTiming(AgentConfig config, Instrumentation instrumentation,
+                                        boolean dynamic) {
+        final EjbCallLogger logger = new EjbCallLogger(config);
+        EjbCallRuntime.setRecorder(logger);
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+            public void run() { logger.close(); }
+        }, "sqlcommenter-ejb-log-shutdown"));
+
+        EjbClientTransformer transformer = new EjbClientTransformer();
+        instrumentation.addTransformer(transformer, true);
+
+        if (dynamic) {
+            for (Class<?> c : instrumentation.getAllLoadedClasses()) {
+                if (!transformer.shouldTransform(c.getName())) continue;
+                try {
+                    instrumentation.retransformClasses(c);
+                } catch (Throwable t) {
+                    LOG.warning("[AgentDelegate] Retransform FAILED: " + c.getName() + " — " + t);
+                }
+            }
+        }
+        LOG.info("[AgentDelegate] Appels d'EJB externes journalisés dans " + logger.getFile());
     }
 
     // -------------------------------------------------------------------------
